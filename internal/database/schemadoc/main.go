@@ -127,8 +127,26 @@ type tableInfo struct {
 	Indexes     []schema.Index
 }
 
+// DatabaseSchemaProvider defines an interface for providing database schema information.
+type DatabaseSchemaProvider interface {
+	GetTables() []interface{}
+}
+
+// DefaultDatabaseSchemaProvider implements DatabaseSchemaProvider using the existing database package.
+type DefaultDatabaseSchemaProvider struct{}
+
+// GetTables returns the tables from the database package.
+func (d DefaultDatabaseSchemaProvider) GetTables() []interface{} {
+	return database.Tables
+}
+
 // This function is derived from gorm.io/gorm/migrator/migrator.go:Migrator.CreateTable.
 func generate(dialector gorm.Dialector) ([]*tableInfo, error) {
+	return generateWithProvider(dialector, DefaultDatabaseSchemaProvider{})
+}
+
+// generateWithProvider generates table information using a specified DatabaseSchemaProvider.
+func generateWithProvider(dialector gorm.Dialector, provider DatabaseSchemaProvider) ([]*tableInfo, error) {
 	conn, err := gorm.Open(dialector,
 		&gorm.Config{
 			SkipDefaultTransaction: true,
@@ -147,8 +165,8 @@ func generate(dialector gorm.Dialector) ([]*tableInfo, error) {
 		RunWithValue(value any, fc func(*gorm.Statement) error) error
 		FullDataTypeOf(*schema.Field) clause.Expr
 	})
-	tableInfos := make([]*tableInfo, 0, len(database.Tables))
-	for _, table := range database.Tables {
+	tableInfos := make([]*tableInfo, 0, len(provider.GetTables()))
+	for _, table := range provider.GetTables() {
 		err = m.RunWithValue(table, func(stmt *gorm.Statement) error {
 			fields := make([]*tableField, 0, len(stmt.Schema.DBNames))
 			for _, field := range stmt.Schema.Fields {
